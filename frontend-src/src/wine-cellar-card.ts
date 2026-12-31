@@ -10,6 +10,7 @@ import "./components/arrangement-dialog";
 import "./components/cabinet-grid";
 import "./components/wine-detail-dialog";
 import "./components/add-wine-dialog";
+import "./components/simple-add-dialog";
 import "./components/grow-dialog";
 import "./components/search-bar";
 import "./components/rack-settings-dialog";
@@ -43,6 +44,18 @@ export class WineCellarCard extends LitElement {
   @state() private _detailMode: "cellar" | "buylist" | "winelist" = "cellar";
   @state() private _showAddDialog = false;
   @state() private _addPreselect = { cabinet: "", row: null as number | null, col: null as number | null, zone: "", depth: 0 };
+  // Simple mode (toggle in the ⋯ menu): photo → compact review → place,
+  // with automatic capacity growth and no confirm step.
+  @state() private _showSimpleAdd = false;
+  @state() private _simpleMode = (() => {
+    try {
+      return typeof localStorage !== "undefined" && localStorage.getItem("wc_simple_mode") === "1";
+    } catch {
+      return false;
+    }
+  })();
+  // Work in progress when the simple dialog hands off to the full one.
+  @state() private _simpleHandoff: { wine: Partial<Wine>; quantity: number; step: "details" | "location"; error: string } | null = null;
   @state() private _loading = true;
   @state() private _showRackSettings = false;
   @state() private _copiedWine: Wine | null = null;
@@ -2207,6 +2220,33 @@ export class WineCellarCard extends LitElement {
     await this._loadData();
   }
 
+  private _setSimpleMode(v: boolean) {
+    this._simpleMode = v;
+    try {
+      localStorage.setItem("wc_simple_mode", v ? "1" : "0");
+    } catch {
+      // storage unavailable (private mode) — in-memory only
+    }
+  }
+
+  private _openAddDialog() {
+    this._addPreselect = { cabinet: "", row: null, col: null, zone: "", depth: 0 };
+    if (this._simpleMode) {
+      this._addToBuyListMode = false;
+      this._simpleHandoff = null;
+      this._showSimpleAdd = true;
+    } else {
+      this._showAddDialog = true;
+    }
+  }
+
+  private _openFullFromSimple(detail: { wine: Partial<Wine>; quantity: number; step: "details" | "location"; error: string }) {
+    this._showSimpleAdd = false;
+    this._addToBuyListMode = false;
+    this._simpleHandoff = detail;
+    this._showAddDialog = true;
+  }
+
   private _onSearch(e: CustomEvent) {
     this._searchQuery = e.detail.query;
     this._searchFilter = e.detail.filter;
@@ -2267,6 +2307,15 @@ export class WineCellarCard extends LitElement {
           if (e.key === "Escape") this._menuOpen = false;
         }}
       >
+        ${item(
+          "📷",
+          "Simple mode",
+          this._simpleMode
+            ? "ON — photo, suggestion, place in one go. Tap to turn off"
+            : "Photo, suggestion, place in one go. Tap to turn on",
+          () => this._setSimpleMode(!this._simpleMode)
+        )}
+        <div class="menu-divider"></div>
         ${this._hasGemini
           ? html`
               ${item("🍽️", "Scan a wine list", "Restaurant menu or receipt: ratings and value", () => (this._showWineList = true))}
@@ -2363,10 +2412,7 @@ export class WineCellarCard extends LitElement {
               class="btn btn-primary header-btn"
               title="Add wine"
               aria-label="Add wine"
-              @click=${() => {
-                this._addPreselect = { cabinet: "", row: null, col: null, zone: "", depth: 0 };
-                this._showAddDialog = true;
-              }}
+              @click=${() => this._openAddDialog()}
             >
               +<span class="btn-label">Add Wine</span>
             </button>
@@ -2974,11 +3020,28 @@ export class WineCellarCard extends LitElement {
           .preselectedZone=${this._addPreselect.zone}
           .preselectedDepth=${this._addPreselect.depth || 0}
           .buyListMode=${this._addToBuyListMode}
-          @close=${() => { this._showAddDialog = false; this._addToBuyListMode = false; }}
+          .initialWine=${this._simpleHandoff?.wine ?? null}
+          .initialQuantity=${this._simpleHandoff?.quantity ?? 1}
+          .initialStep=${this._simpleHandoff?.step ?? ""}
+          .initialError=${this._simpleHandoff?.error ?? ""}
+          @close=${() => { this._showAddDialog = false; this._addToBuyListMode = false; this._simpleHandoff = null; }}
           @wine-added=${this._onWineAdded}
           @buy-list-updated=${() => this._loadData()}
           @cabinets-changed=${() => this._loadData()}
         ></add-wine-dialog>
+
+        <!-- Simple mode: photo → compact review → place (auto-grow, no confirm) -->
+        <simple-add-dialog
+          .open=${this._showSimpleAdd}
+          .hass=${this.hass}
+          .cabinets=${this._cabinets}
+          .wines=${this._wines}
+          .hasGemini=${this._hasGemini}
+          @close=${() => (this._showSimpleAdd = false)}
+          @wine-added=${this._onWineAdded}
+          @cabinets-changed=${() => this._loadData()}
+          @open-full=${(e: CustomEvent) => this._openFullFromSimple(e.detail)}
+        ></simple-add-dialog>
 
         <!-- Make a full bin or box bigger (paste / move / drop) -->
         ${this._grow

@@ -51,6 +51,12 @@ export class AddWineDialog extends LitElement {
   @property({ attribute: false }) preselectedZone: string = "";
   @property({ attribute: false }) preselectedDepth: number = 0;
   @property({ type: Boolean }) buyListMode = false;
+  // Handoff from the simple-add-dialog: open on a given step with the
+  // recognized details and (optionally) the error that caused the handoff.
+  @property({ attribute: false }) initialWine: Partial<Wine> | null = null;
+  @property({ attribute: false }) initialQuantity: number = 1;
+  @property({ attribute: false }) initialStep: "" | "details" | "location" = "";
+  @property({ attribute: false }) initialError: string = "";
 
   @state() private _step: Step = "scan";
   @state() private _scanMode: ScanMode = "idle";
@@ -630,6 +636,10 @@ export class AddWineDialog extends LitElement {
           depth: this.preselectedDepth || 0,
           zone: this.preselectedZone || "",
         };
+        if (this.initialWine) this._wineData = { ...this._wineData, ...this.initialWine };
+        if (this.initialQuantity > 1) this._quantity = Math.min(99, Math.round(this.initialQuantity));
+        if (this.initialStep === "details" || this.initialStep === "location") this._step = this.initialStep;
+        if (this.initialError) this._error = this.initialError;
         this._checkCapabilities();
       } else {
         // Ensure cameras stop when dialog closes
@@ -852,6 +862,7 @@ export class AddWineDialog extends LitElement {
   }
 
   private _goToStep(step: Step) {
+    this._error = "";
     this._step = step;
   }
 
@@ -1396,6 +1407,7 @@ export class AddWineDialog extends LitElement {
               this._updateField("user_rating", e.detail.value || null)}
           ></star-rating>
         </div>
+        ${this._error ? html`<div class="error-msg">${this._error}</div>` : nothing}
       </div>
 
       <div class="dialog-footer">

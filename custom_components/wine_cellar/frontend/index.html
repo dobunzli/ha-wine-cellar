@@ -148,6 +148,9 @@
             return mockStats;
           case "wine_cellar/get_capabilities":
             return { has_gemini: true, dismissed_arrangements: mockSettings.dismissed_arrangements || [] };
+          case "wine_cellar/recognize_label":
+            // Stub so the simple-mode photo → review → auto-grow flow is testable.
+            return { result: { name: "Mock Red Blend", winery: "Cellar Test Winery", region: "Rhone", country: "France", vintage: 2019, type: "red", grape_variety: "Syrah", estimated_price: 22, description: "Mock label recognition result.", source: "mock" } };
           case "wine_cellar/lookup_barcode":
             return { result: { name: "Test Wine", winery: "Test Winery", region: "Test Region", country: "France", vintage: 2020, type: "red", grape_variety: "Merlot", rating: 4.0, ratings_count: 500, image_url: "https://images.vivino.com/thumbs/ApnxEJsiSaCuFadP5WMFKQ_375x500.jpg", price: 30, description: "A rich, full-bodied red.", food_pairings: "Beef, Pasta", alcohol: "13.5%", source: "mock" }, cached: false };
           case "wine_cellar/search_wine":
